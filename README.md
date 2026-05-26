@@ -1,18 +1,79 @@
 # Terev Booking System
 
-Terev is a mobile-first booking prototype for event-based restaurant and venue reservations in Yerevan. The frontend is a React and Vite app, and the backend is a Python FastAPI service for booking request persistence and restaurant dashboard actions.
+Terev is an event booking prototype for restaurants and venues in Yerevan. It is split into two parts:
+
+- `frontend/`: the React and Vite app that users interact with.
+- `backend/`: the Python FastAPI service that stores booking requests and handles restaurant dashboard status updates.
+
+The frontend still contains the venue catalogue and recommendation logic for this prototype. The backend is the source of truth for submitted booking requests.
 
 ## Project Structure
 
 ```text
 Terev/
-  backend/    Python FastAPI booking API
-  frontend/   React + Vite user interface
+  backend/
+    app/
+      main.py              FastAPI routes and app setup
+      models.py            Request validation models
+      seed.py              Demo booking requests
+      storage.py           JSON-file request persistence
+      venue_catalog.py     Lightweight venue list for API responses
+    data/
+      .gitkeep             Keeps the runtime data folder in Git
+    requirements.txt       Python dependencies
+
+  frontend/
+    src/
+      api/bookingApi.js    Frontend client for the Python API
+      data/                Mock venue data and recommendation logic
+      screens/             App screens
+      components/          Reusable UI components
+      styles/global.css    App styling
+    package.json           Frontend scripts and dependencies
+    vite.config.js         Vite config
 ```
 
-## Run Locally
+## What Each Part Does
 
-Start the Python API:
+### Frontend
+
+The frontend is a mobile-first React app. It handles:
+
+- browsing event-ready venues
+- filtering by event type, date, time, guest count, budget, location, and amenities
+- ranking venues with the prototype recommendation logic
+- showing venue details, packages, policies, galleries, and availability
+- collecting and reviewing booking request details
+- showing My Requests, request details, favorites, profile, and restaurant dashboard screens
+
+Important frontend files:
+
+- `frontend/src/App.jsx`: main app state and screen navigation
+- `frontend/src/api/bookingApi.js`: calls the Python backend
+- `frontend/src/data/mockData.js`: venue, event, package, and demo profile data
+- `frontend/src/data/recommendations.js`: venue ranking and pricing helper logic
+- `frontend/src/screens/`: page-level screens
+
+### Backend
+
+The backend is a Python FastAPI app. It handles:
+
+- listing booking requests
+- creating booking requests
+- updating request status from the restaurant dashboard
+- returning a small venue list
+- storing runtime request data in `backend/data/requests.json`
+
+`backend/data/requests.json` is ignored by Git because it is local runtime data. If the file does not exist, the API starts from the demo requests in `backend/app/seed.py`.
+
+## Requirements
+
+- Python 3.10 or newer
+- Node.js and npm
+
+## Run The Backend
+
+From the project root:
 
 ```bash
 cd backend
@@ -22,7 +83,15 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-In another terminal, start the frontend:
+Backend URLs:
+
+- API: `http://127.0.0.1:8000`
+- Health check: `http://127.0.0.1:8000/health`
+- API docs: `http://127.0.0.1:8000/docs`
+
+## Run The Frontend
+
+Open a second terminal from the project root:
 
 ```bash
 cd frontend
@@ -30,71 +99,82 @@ npm install
 npm run dev
 ```
 
-The frontend reads `VITE_API_BASE_URL` from `frontend/.env` and defaults to `http://localhost:8000`. If the API is not running, request submission and status updates fall back to `localStorage` so the prototype still works.
+Frontend URL:
 
-## Main Features
+```text
+http://127.0.0.1:5173
+```
 
-- Event type cards on Home open event-specific discovery states.
-- Venue discovery supports search, event type, date, time, guest count, district, budget, style, amenities, privacy, rating, indoor/outdoor, availability, and sorting.
-- Frontend event-fit scoring ranks venues by capacity, budget, amenities, event suitability, packages, rating, and selected availability slot.
-- Venue cards show match score, fit label, warnings, availability, amenities, View Details, and Quick Request.
-- Venue details are event-aware and show spaces, packages, menus, entertainment, availability slots, policies, location data, reviews, and similar venues.
-- Event request form is prefilled from the selected journey and validates required fields, capacity, package minimums, phone number, acknowledgement, and availability.
-- Request review step appears before submission.
-- Submitted requests are sent to the Python API and appear in My Requests.
-- Request detail page shows status, timeline, venue message, and status-based actions.
-- Favorites persist with `localStorage`.
-- Profile includes loyalty points and a restaurant dashboard demo.
-- Restaurant dashboard can accept, reject, suggest another time, or block a request through the API, with local fallback when offline.
+The frontend uses `VITE_API_BASE_URL` from `frontend/.env` if present. Without that file, it defaults to:
 
-## User Flow
+```text
+http://localhost:8000
+```
 
-1. Start from Welcome and go to Home.
-2. Choose an event type such as Corporate Events or Birthdays.
-3. Discovery updates title, helper text, selected event type, filters, ranking, and venue labels.
-4. Search or filter by practical needs such as `projector`, `Kentron`, guest count, budget, or availability.
-5. Open venue details or use Quick Request.
-6. Review packages, availability, policies, and similar venues.
-7. Fill the request form, then review the summary.
-8. Send the request and view it in My Requests.
-9. Favorites remain in `localStorage`; submitted requests are loaded from the Python API when available.
+Example `frontend/.env`:
 
-## Mock Data
+```env
+VITE_API_BASE_URL=http://127.0.0.1:8000
+```
 
-`frontend/src/data/mockData.js` contains event types, amenities, venues, event spaces, packages, availability slots, policies, loyalty profile, and default request data.
+## API Endpoints
 
-Some venue names and public positioning are based on recognizable Yerevan venues, but capacities, prices, packages, availability, policies, and coordinates are demo estimates for prototype use.
+```text
+GET    /health
+GET    /api/venues
+GET    /api/requests
+GET    /api/requests/{request_id}
+POST   /api/requests
+PATCH  /api/requests/{request_id}/status
+```
 
-`backend/app/seed.py` contains the demo booking requests used when no JSON store exists yet. Runtime request data is written to `backend/data/requests.json`, which is intentionally ignored by Git.
+## Request Flow
 
-## Recommendation Logic
+1. A user chooses an event type on the frontend.
+2. The frontend ranks venues using `frontend/src/data/recommendations.js`.
+3. The user opens a venue and fills the event request form.
+4. The review screen sends the request through `frontend/src/api/bookingApi.js`.
+5. The backend validates the payload and stores it in `backend/data/requests.json`.
+6. My Requests loads requests from the backend.
+7. The restaurant dashboard updates request status through the backend.
 
-`frontend/src/data/recommendations.js` contains the frontend scoring logic. It is not a trained ML model yet. It acts as an explainable prototype recommender that scores venues by:
+If the backend is not running, the frontend falls back to `localStorage` so the prototype can still be clicked through.
 
-- Guest capacity fit
-- Budget fit
-- Required and preferred amenities
-- Event type suitability
-- Package availability
-- Rating
-- District fit
-- Slot availability
+## Useful Commands
 
-## Backend API
+Backend syntax check:
 
-- `GET /health`
-- `GET /api/venues`
-- `GET /api/requests`
-- `GET /api/requests/{request_id}`
-- `POST /api/requests`
-- `PATCH /api/requests/{request_id}/status`
+```bash
+python3 -m compileall backend/app
+```
 
-## Future Backend Plan
+Frontend production build:
 
-- Move venues, spaces, packages, and availability from frontend mock data into the backend.
+```bash
+cd frontend
+npm run build
+```
+
+Reset local backend request data:
+
+```bash
+rm -f backend/data/requests.json
+```
+
+## Current Prototype Notes
+
+- Venue data currently lives in the frontend.
+- Booking requests are handled by the Python backend.
+- Runtime request storage is JSON-file based, not a database yet.
+- Authentication is not implemented yet.
+- Payments and deposit collection are not implemented yet.
+- The recommendation system is rule-based, not a trained machine learning model.
+
+## Future Improvements
+
+- Move venues, spaces, packages, and availability into the backend.
 - Replace JSON-file request storage with a database.
-- Replace mock availability with venue-managed calendar slots.
 - Add authentication for guests and restaurant partners.
-- Train a recommendation model using request history, conversion, ratings, event types, and venue response outcomes.
-- Add payment/deposit integration after venue confirmation.
-- Add map search using stored latitude and longitude.
+- Add restaurant-owned availability management.
+- Add payment or deposit integration after venue confirmation.
+- Train recommendations using real request, booking, rating, and conversion data.
