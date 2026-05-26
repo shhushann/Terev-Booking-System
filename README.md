@@ -1,15 +1,36 @@
-# Terev Event Reservations
+# Terev Booking System
 
-Terev is a mobile-first React and Vite MVP prototype for event-based restaurant and venue reservations in Yerevan. The app focuses on group events such as corporate dinners, birthdays, private gatherings, family celebrations, rooftop events, and larger celebrations.
+Terev is a mobile-first booking prototype for event-based restaurant and venue reservations in Yerevan. The frontend is a React and Vite app, and the backend is a Python FastAPI service for booking request persistence and restaurant dashboard actions.
+
+## Project Structure
+
+```text
+Terev/
+  backend/    Python FastAPI booking API
+  frontend/   React + Vite user interface
+```
 
 ## Run Locally
 
+Start the Python API:
+
 ```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
+
+In another terminal, start the frontend:
+
+```bash
+cd frontend
 npm install
 npm run dev
 ```
 
-The app fills mobile screens and becomes a wider web app layout on desktop.
+The frontend reads `VITE_API_BASE_URL` from `frontend/.env` and defaults to `http://localhost:8000`. If the API is not running, request submission and status updates fall back to `localStorage` so the prototype still works.
 
 ## Main Features
 
@@ -20,11 +41,11 @@ The app fills mobile screens and becomes a wider web app layout on desktop.
 - Venue details are event-aware and show spaces, packages, menus, entertainment, availability slots, policies, location data, reviews, and similar venues.
 - Event request form is prefilled from the selected journey and validates required fields, capacity, package minimums, phone number, acknowledgement, and availability.
 - Request review step appears before submission.
-- Submitted requests are saved to `localStorage` and appear in My Requests.
+- Submitted requests are sent to the Python API and appear in My Requests.
 - Request detail page shows status, timeline, venue message, and status-based actions.
 - Favorites persist with `localStorage`.
 - Profile includes loyalty points and a restaurant dashboard demo.
-- Restaurant dashboard can accept, reject, suggest another time, or block a request using mock local state.
+- Restaurant dashboard can accept, reject, suggest another time, or block a request through the API, with local fallback when offline.
 
 ## User Flow
 
@@ -36,17 +57,19 @@ The app fills mobile screens and becomes a wider web app layout on desktop.
 6. Review packages, availability, policies, and similar venues.
 7. Fill the request form, then review the summary.
 8. Send the request and view it in My Requests.
-9. Favorites and submitted requests remain after refresh through `localStorage`.
+9. Favorites remain in `localStorage`; submitted requests are loaded from the Python API when available.
 
 ## Mock Data
 
-`src/data/mockData.js` contains event types, amenities, venues, event spaces, packages, availability slots, policies, loyalty profile, and default request data.
+`frontend/src/data/mockData.js` contains event types, amenities, venues, event spaces, packages, availability slots, policies, loyalty profile, and default request data.
 
 Some venue names and public positioning are based on recognizable Yerevan venues, but capacities, prices, packages, availability, policies, and coordinates are demo estimates for prototype use.
 
+`backend/app/seed.py` contains the demo booking requests used when no JSON store exists yet. Runtime request data is written to `backend/data/requests.json`, which is intentionally ignored by Git.
+
 ## Recommendation Logic
 
-`src/data/recommendations.js` contains the frontend scoring logic. It is not a trained ML model yet. It acts as an explainable prototype recommender that scores venues by:
+`frontend/src/data/recommendations.js` contains the frontend scoring logic. It is not a trained ML model yet. It acts as an explainable prototype recommender that scores venues by:
 
 - Guest capacity fit
 - Budget fit
@@ -57,9 +80,19 @@ Some venue names and public positioning are based on recognizable Yerevan venues
 - District fit
 - Slot availability
 
+## Backend API
+
+- `GET /health`
+- `GET /api/venues`
+- `GET /api/requests`
+- `GET /api/requests/{request_id}`
+- `POST /api/requests`
+- `PATCH /api/requests/{request_id}/status`
+
 ## Future Backend Plan
 
-- Store venues, spaces, packages, availability, and requests in a backend database.
+- Move venues, spaces, packages, and availability from frontend mock data into the backend.
+- Replace JSON-file request storage with a database.
 - Replace mock availability with venue-managed calendar slots.
 - Add authentication for guests and restaurant partners.
 - Train a recommendation model using request history, conversion, ratings, event types, and venue response outcomes.

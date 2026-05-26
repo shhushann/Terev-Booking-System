@@ -4,7 +4,13 @@ import { PrimaryButton, SecondaryButton } from "../components/Primitives.jsx";
 import { PackageMenuPreview } from "../components/VenueComponents.jsx";
 import { estimateRequestTotal } from "../data/recommendations.js";
 
-export default function RequestReviewScreen({ venue, request, onBack, onSubmit }) {
+export default function RequestReviewScreen({
+  venue,
+  request,
+  onBack,
+  onSubmit,
+  isSubmitting = false,
+}) {
   const estimate = estimateRequestTotal(venue, request);
   const selectedSpace = venue.spaces.find((space) => space.id === request.spaceId);
   const selectedPackage = estimate.selectedPackage;
@@ -89,8 +95,8 @@ export default function RequestReviewScreen({ venue, request, onBack, onSubmit }
         <SecondaryButton className="secondary-button--outline" onClick={onBack}>
           Edit Details
         </SecondaryButton>
-        <PrimaryButton tone="green" onClick={onSubmit}>
-          Send Request
+        <PrimaryButton tone="green" onClick={onSubmit} disabled={isSubmitting}>
+          {isSubmitting ? "Sending..." : "Send Request"}
         </PrimaryButton>
       </div>
     </AppShell>

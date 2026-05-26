@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { bookingApi } from "./api/bookingApi.js";
 import { PhoneFrame, WebNavbar } from "./components/Layout.jsx";
 import {
   amenities,
@@ -111,8 +112,22 @@ function writeStorage(key, value) {
   }
 }
 
+function mergeRequests(primaryRequests, fallbackRequests) {
+  const seen = new Set();
+  return [...primaryRequests, ...fallbackRequests].filter((request) => {
+    if (!request?.id || seen.has(request.id)) return false;
+    seen.add(request.id);
+    return true;
+  });
+}
+
 function buildRequestId(requests) {
-  return `TRV-2025-${String(124 + requests.length).padStart(5, "0")}`;
+  const highestSequence = requests.reduce((highest, request) => {
+    const match = String(request.id || "").match(/^TRV-\d{4}-(\d+)$/);
+    return match ? Math.max(highest, Number(match[1])) : highest;
+  }, 123);
+
+  return `TRV-${new Date().getFullYear()}-${String(highestSequence + 1).padStart(5, "0")}`;
 }
 
 function findVenue(venueId) {
@@ -145,6 +160,26 @@ export default function App() {
   const [reviewsByVenue, setReviewsByVenue] = useState(() =>
     Object.fromEntries(venues.map((venue) => [venue.id, venue.reviews]))
   );
+  const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    bookingApi
+      .listRequests()
+      .then((requests) => {
+        if (cancelled || !Array.isArray(requests)) return;
+        const localRequests = readStorage(storageKeys.requests, demoRequests);
+        setSubmittedRequests(mergeRequests(requests, localRequests));
+      })
+      .catch(() => {
+        // The frontend still works as an offline prototype through localStorage.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     writeStorage(storageKeys.filters, filters);
@@ -273,22 +308,43 @@ export default function App() {
     setScreen("request");
   };
 
-  const submitRequest = () => {
+  const submitRequest = async () => {
+    if (isSubmittingRequest) return;
+
     const venue = findVenue(draftRequest.venueId);
-    const requestId = buildRequestId(submittedRequests);
     const estimate = estimateRequestTotal(venue, draftRequest);
-    const nextRequest = {
+    const requestPayload = {
       ...draftRequest,
-      id: requestId,
-      status: "Pending",
-      createdAt: new Date().toISOString(),
       estimatedTotal: estimate.total,
       depositAmount: estimate.deposit,
-      venueMessage: "The venue is reviewing your request and will reply through your selected confirmation method.",
     };
 
-    setSubmittedRequests((current) => [nextRequest, ...current]);
-    setSelectedRequestId(requestId);
+    setIsSubmittingRequest(true);
+
+    try {
+      const createdRequest = await bookingApi.createRequest(requestPayload);
+      setSubmittedRequests((current) => [
+        createdRequest,
+        ...current.filter((request) => request.id !== createdRequest.id),
+      ]);
+      setSelectedRequestId(createdRequest.id);
+    } catch {
+      const requestId = buildRequestId(submittedRequests);
+      const fallbackRequest = {
+        ...requestPayload,
+        id: requestId,
+        status: "Pending",
+        createdAt: new Date().toISOString(),
+        venueMessage:
+          "The venue is reviewing your request and will reply through your selected confirmation method.",
+      };
+
+      setSubmittedRequests((current) => [fallbackRequest, ...current]);
+      setSelectedRequestId(requestId);
+    } finally {
+      setIsSubmittingRequest(false);
+    }
+
     setScreen("sent");
   };
 
@@ -304,6 +360,19 @@ export default function App() {
           : request
       )
     );
+
+    bookingApi
+      .updateRequestStatus(requestId, status, message)
+      .then((updatedRequest) => {
+        setSubmittedRequests((current) =>
+          current.map((request) =>
+            request.id === requestId ? updatedRequest : request
+          )
+        );
+      })
+      .catch(() => {
+        // Keep the optimistic local update if the Python API is unavailable.
+      });
   };
 
   const addReview = (venueId, review) => {
@@ -384,6 +453,7 @@ export default function App() {
         request={draftRequest}
         onBack={() => setScreen("request")}
         onSubmit={submitRequest}
+        isSubmitting={isSubmittingRequest}
       />
     ),
     sent: (
